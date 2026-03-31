@@ -1,0 +1,92 @@
+local CoinSystem = {}
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+
+local CoinStore = DataStoreService:GetDataStore("PlayerCoins")
+local PlayerData = {}
+
+local function DefaultData()
+    return {
+        Coins = 0,
+        Multipliers = {
+            VIP = 1,
+            Combo = 1,
+            Event = 1
+        },
+        Streak = 0
+    }
+end
+
+local function LoadPlayer(player)
+    local data
+    local success, err = pcall(function()
+        data = CoinStore:GetAsync(player.UserId)
+    end)
+    if success and data then
+        PlayerData[player.UserId] = data
+    else
+        PlayerData[player.UserId] = DefaultData()
+    end
+end
+
+local function SavePlayer(player)
+    local data = PlayerData[player.UserId]
+    if data then
+        local success, err = pcall(function()
+            CoinStore:SetAsync(player.UserId, data)
+        end)
+        if not success then warn("Failed saving coins for "..player.Name..": "..err) end
+    end
+end
+
+function CoinSystem.AddCoins(player, amount)
+    local data = PlayerData[player.UserId]
+    if not data then return end
+
+    local totalMultiplier = data.Multipliers.VIP * data.Multipliers.Combo * data.Multipliers.Event
+    local finalAmount = math.floor(amount * totalMultiplier)
+
+    data.Coins = data.Coins + finalAmount
+    data.Streak = data.Streak + 1
+end
+
+function CoinSystem.SetMultiplier(player, type, value, duration)
+    local data = PlayerData[player.UserId]
+    if not data then return end
+    data.Multipliers[type] = value
+
+    if duration then
+        delay(duration, function()
+            data.Multipliers[type] = 1
+        end)
+    end
+end
+
+function CoinSystem.GetCoins(player)
+    local data = PlayerData[player.UserId]
+    if data then
+        return data.Coins
+    else
+        return 0
+    end
+end
+
+Players.PlayerAdded:Connect(function(player)
+    LoadPlayer(player)
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+    SavePlayer(player)
+    PlayerData[player.UserId] = nil
+end)
+
+spawn(function()
+    while true do
+        wait(300)
+        for _, player in pairs(Players:GetPlayers()) do
+            SavePlayer(player)
+        end
+    end
+end)
+
+return CoinSystem
